@@ -247,6 +247,7 @@ static void status_json(char *out, size_t n)
     bool master = present && regular_file(kit, "enabled");
     bool aa = present && regular_file(kit, "aa-nav-enable");
     bool cp = present && regular_file(kit, "cp-enabled");
+    bool focus = present && regular_file(kit, "cp-focus-enable");
     settings s;
     settings_load(&s);
     hudnav_status h;
@@ -267,7 +268,7 @@ static void status_json(char *out, size_t n)
 
     snprintf(out, n,
         "{\"updated_ms\":%lld,\"stale\":%s,\"feature_known\":true,\"supported\":%s,"
-        "\"hudnav_enabled\":%s,\"aa_enabled\":%s,\"cp_enabled\":%s,"
+        "\"hudnav_enabled\":%s,\"aa_enabled\":%s,\"cp_enabled\":%s,\"cp_focus\":%s,"
         "\"aa_distance_steps\":\"%s\",\"cp_distance_steps\":\"%s\","
         "\"aa_units\":\"%s\",\"cp_units\":\"%s\","
         "\"health\":\"%s\",\"source\":\"%s\",\"source_known\":%s,"
@@ -277,7 +278,7 @@ static void status_json(char *out, size_t n)
         "\"version_app\":\"%s\",\"version_daemon\":\"%s\",\"version_hudnav\":\"%s\","
         "\"version_firmware\":\"260319\"}",
         wall_ms(), h.fresh ? "false" : "true", present ? "true" : "false",
-        master ? "true" : "false", aa ? "true" : "false", cp ? "true" : "false",
+        master ? "true" : "false", aa ? "true" : "false", cp ? "true" : "false", focus ? "true" : "false",
         s.aa_steps, s.cp_steps, s.aa_units, s.cp_units,
         health, source, h.fresh ? "true" : "false",
         h.fresh && !strcmp(h.health, "guiding") ? "true" : "false", h.fresh ? "true" : "false",
@@ -289,9 +290,9 @@ static void status_json(char *out, size_t n)
 
 /* ---------------------------------------------------------------- /config */
 
-enum { K_MASTER, K_AA, K_CP, K_AA_STEPS, K_CP_STEPS, K_AA_UNITS, K_CP_UNITS, K_RESTORE, K_COUNT };
+enum { K_MASTER, K_AA, K_CP, K_CP_FOCUS, K_AA_STEPS, K_CP_STEPS, K_AA_UNITS, K_CP_UNITS, K_RESTORE, K_COUNT };
 static const char *const KEYS[K_COUNT] = {
-    "hudnav_enabled", "aa_enabled", "cp_enabled", "aa_distance_steps", "cp_distance_steps",
+    "hudnav_enabled", "aa_enabled", "cp_enabled", "cp_focus", "aa_distance_steps", "cp_distance_steps",
     "aa_units", "cp_units", "restore_stock"};
 
 typedef struct { bool seen[K_COUNT]; bool b[K_COUNT]; char s[K_COUNT][16]; } config_req;
@@ -363,8 +364,8 @@ static const char *apply_config(const config_req *r)
         if (settings_save(&s) != 0) return "could not save settings";
     }
     /* restore_stock wins over anything else in the same request: everything off. */
-    static const char *const files[3] = {"enabled", "aa-nav-enable", "cp-enabled"};
-    for (int k = K_MASTER; k <= K_CP; k++) {
+    static const char *const files[4] = {"enabled", "aa-nav-enable", "cp-enabled", "cp-focus-enable"};
+    for (int k = K_MASTER; k <= K_CP_FOCUS; k++) {
         if (!r->seen[k] && !r->seen[K_RESTORE]) continue;
         bool on = r->seen[K_RESTORE] ? false : r->b[k];
         if (switch_set(files[k], on) != 0) return "could not change a switch";

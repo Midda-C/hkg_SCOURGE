@@ -13,6 +13,7 @@ The single source of truth between the three parts. Status: WIP; car-run once on
 | `enabled` | master switch | boot script, hudnavd | hudnavd: absent → clear HUD and send nothing (runtime). Boot script: absent → stock boot next time. |
 | `aa-nav-enable` | Android Auto source | hudnavd (+ AA overlay) | hudnavd: absent → ignore AA input, clear if AA was showing. |
 | `cp-enabled` | CarPlay source | boot script, hudnavd | hudnavd: absent → ignore CP input, clear if CP was showing. CP session itself stops at next boot. |
+| `cp-focus-enable` | CarPlay takes the screen when the phone connects (added 2026-11-30, WIP; car-tested on one AU 260319 car, 2026-11-30: boot and replug) | premount (mounts the AppProjection copy), aa_shim.so | aa_shim checks it on every CarPlay session start and on the boot-time DisconnectInFG read, so it applies from the next connect. If the AppProjection copy is not mounted yet (no `aa-nav-enable` at boot), it applies from the next boot. |
 
 projection_daemon creates/removes these files (create = `open(O_CREAT)` empty file, remove = `unlink`).
 It NEVER starts/stops overlays, sessions, AppProjection or iAP2Service. Runtime effect is hudnavd ignoring input;
@@ -66,14 +67,14 @@ Written by hudnavd atomically (tmp + rename), on change and at least every 2 s w
 
 `GET /status` → merged JSON: everything from the status file (or `health:"error"`, `stale:true` if missing/old)
 plus the switches and settings, using the keys the QML already uses:
-`hudnav_enabled`, `aa_enabled`, `cp_enabled` (bools from the switch files), `aa_distance_steps`, `cp_distance_steps`
+`hudnav_enabled`, `aa_enabled`, `cp_enabled`, `cp_focus` (bools from the switch files), `aa_distance_steps`, `cp_distance_steps`
 (`precise|balanced|calm`), `aa_units`, `cp_units` (`car|metric|imperial`), `stale` (bool), `boot_guard`
 (state from the kit's boot guard files), `versions`. Exact key names must match what `ProjectionPage.qml` reads;
 if the QML and this table disagree, change the QML to this table and record it.
 
 `POST /config` with a JSON object: merges only keys present (same keys as above), validates every value (reject the
 whole request with 400 on any invalid key/value), applies switch-file and settings.conf changes, returns the new
-`/status`. `restore_stock: true` removes `enabled`, `aa-nav-enable` and `cp-enabled` (= stock at next boot,
+`/status`. `restore_stock: true` removes `enabled`, `aa-nav-enable`, `cp-enabled` and `cp-focus-enable` (= stock at next boot,
 hudnavd goes quiet within 1 s).
 
 Anything not in this file is undecided; propose changes in your BUILD notes rather than inventing silently.

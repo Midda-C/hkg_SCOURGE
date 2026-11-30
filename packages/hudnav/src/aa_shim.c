@@ -330,6 +330,124 @@ void _ZN20ProtocolEndpointBase15onChannelOpenedEh(void *self, unsigned char chan
     aa_trace("NAV NavigationStatusEndpoint::start() called after channel open");
 }
 
+/* ---- CarPlay focus at boot (opt-in, WIP; car-tested on one AU 260319 car, 2026-11-30: boot and replug) ----------------------------------------------
+ * AppProjection restores CarPlay to the screen after boot only when the persistence key
+ * APP_PROJECTION_CP_DISCONNECT_IN_FG reads "1" ("[LastScreen][DB] set DisconnectInFG/IsSavedCarPlayScr to
+ * true and set DB to false"). On the 260319 car the flag is set at IGN off while CarPlay is in front, but the
+ * power-off clock screen that is drawn after USB drops clears it ("Screen transition not on CP session")
+ * before it is ever written, so the key always reads "0" and CarPlay never takes the screen after boot
+ * (Android Auto uses a different path and always does).
+ *
+ * With /rw_data/hudnav/cp-focus-enable present, a read of exactly that key that returned the text "0" is
+ * reported as "1". Nothing is written: AppProjection's own reset to "0" right after the read is untouched.
+ * The value is stored as text (QVariant::toString -> pclKeyWriteData; read back with QVariant(const char*)),
+ * so the shim only rewrites the single byte '0' -> '1'. Every other key, a missing key, an error, another
+ * value, a missing switch file or any process other than AppProjection passes through unchanged. */
+#define CP_FOCUS_FILE "/rw_data/hudnav/cp-focus-enable"
+#define CP_FOCUS_KEY  "APP_PROJECTION_CP_DISCONNECT_IN_FG"
+
+typedef int (*pcl_read_fn)(unsigned int ldbid, const char *resource_id, unsigned int user_no,
+                           unsigned int seat_no, unsigned char *buffer, int buffer_size);
+
+/* AppProjection reads CP_FOCUS_KEY when the safety disclaimer is accepted (CCarPlayCtrl::onStandbyStatus ->
+ * readDB_CP_DISCONNECT_IN_FG_KEY); the session-start part below only acts after that has happened. */
+static volatile int g_cp_agreed;
+
+static int cp_focus_enabled(void)
+{
+    return shim_active() && access(nav_path("HUDNAV_CP_FOCUS_FILE", CP_FOCUS_FILE), F_OK) == 0;
+}
+
+int pclKeyReadData(unsigned int ldbid, const char *resource_id, unsigned int user_no,
+                   unsigned int seat_no, unsigned char *buffer, int buffer_size)
+{
+    static pcl_read_fn real;
+    if (!real) real = (pcl_read_fn)shim_next("pclKeyReadData");
+    if (!real) return -1;  /* cannot happen when the persistence library is loaded after this shim */
+    int r = real(ldbid, resource_id, user_no, seat_no, buffer, buffer_size);
+    if (resource_id && strcmp(resource_id, CP_FOCUS_KEY) == 0 && shim_active()) {
+        g_cp_agreed = 1;
+        if (r == 1 && buffer && buffer_size >= 1 && buffer[0] == '0' && cp_focus_enabled()) {
+            buffer[0] = '1';
+            aa_trace("CPFOCUS " CP_FOCUS_KEY " read 0 -> reported 1");
+        }
+    }
+    return r;
+}
+
+/* ---- CarPlay focus on every connect (same switch file; WIP; car-tested on one AU 260319 car, 2026-11-30: boot and replug) ----------------------------
+ * The key above is only read once per UI start, so a phone connected later (mid-drive) would still stay in
+ * the background. AppProjection registers its callbacks with CarPlayAppFrameworkSetDelegate(priv, delegate);
+ * the framework copies HUDNAV_CP_DELEGATE_SIZE bytes and calls the slot at HUDNAV_CP_SESSION_STARTED_SLOT
+ * from handleSessionStarted (both pinned by tools/port_check.py). The shim registers a copy with that one slot
+ * wrapped: the original always runs first; then, if the switch file exists and the disclaimer has been
+ * accepted, it asks the phone for its UI exactly as AppProjection itself does for "show CarPlay":
+ * CarPlayAppFrameworkRequestUI(priv, ""). The call is made from a short-lived thread ~300 ms later, never
+ * from inside the framework callback. Without the switch file the wrapper only calls the original. */
+#if HUDNAV_CP_DELEGATE_SIZE
+#include <time.h>
+
+typedef int (*cp_set_delegate_fn)(void *priv, const void *delegate);
+typedef int (*cp_request_ui_fn)(void *priv, const char *url);
+typedef intptr_t (*cp_cb_fn)(void *, void *, void *, void *, void *, void *);
+typedef int (*pthread_create_fn)(void *thread, const void *attr, void *(*fn)(void *), void *arg);
+typedef int (*pthread_detach_fn)(unsigned long thread);
+
+static unsigned char g_cp_delegate[HUDNAV_CP_DELEGATE_SIZE] __attribute__((aligned(16)));
+static cp_cb_fn g_cp_started_orig;
+static void *volatile g_cp_priv;
+
+static void *cp_request_ui_later(void *arg)
+{
+    (void)arg;
+    /* AppProjection finishes its own session-start handling ~170 ms after the callback (260319 DLT:
+     * Session Created 14.448 s -> CCarPlayState::setCarPlayState 14.615 s); 300 ms leaves margin. */
+    long ms = 300;
+    const char *d = getenv("HUDNAV_CP_FOCUS_DELAY_MS");   /* host tests only */
+    if (d && d[0]) {           /* no strtol: host glibc >= 2.38 would bind __isoc23_strtol (target is 2.25) */
+        ms = 0;
+        for (; *d >= '0' && *d <= '9' && ms < 100000; d++) ms = ms * 10 + (*d - '0');
+    }
+    struct timespec ts = { ms / 1000, (ms % 1000) * 1000000L };
+    nanosleep(&ts, NULL);
+    cp_request_ui_fn req = (cp_request_ui_fn)shim_next(HUDNAV_CP_SYM_REQUEST_UI);
+    void *priv = g_cp_priv;
+    if (!req || !priv || !cp_focus_enabled()) { aa_trace("CPFOCUS RequestUI skipped"); return NULL; }
+    int rc = req(priv, "");
+    aa_trace(rc == 0 ? "CPFOCUS RequestUI(\"\") sent after session start"
+                     : "CPFOCUS RequestUI(\"\") returned an error");
+    return NULL;
+}
+
+static intptr_t cp_session_started_wrap(void *a, void *b, void *c, void *d, void *e, void *f)
+{
+    intptr_t r = g_cp_started_orig ? g_cp_started_orig(a, b, c, d, e, f) : 0;   /* original first */
+    if (!g_cp_agreed || !cp_focus_enabled()) return r;
+    pthread_create_fn create = (pthread_create_fn)shim_default("pthread_create");
+    pthread_detach_fn detach = (pthread_detach_fn)shim_default("pthread_detach");
+    unsigned long tid = 0;
+    if (create && detach && create(&tid, NULL, cp_request_ui_later, NULL) == 0) detach(tid);
+    else aa_trace("CPFOCUS could not start the RequestUI thread");
+    return r;
+}
+
+int _Z30CarPlayAppFrameworkSetDelegateP26CarPlayAppFrameworkPrivatePK27CarPlayAppFrameworkDelegate(void *priv,
+                                                                                               const void *delegate)
+{
+    cp_set_delegate_fn real = (cp_set_delegate_fn)shim_next(HUDNAV_CP_SYM_SET_DELEGATE);
+    if (!real) return -1;  /* cannot happen when the framework is loaded after this shim */
+    if (!delegate || !priv || !shim_active()) return real(priv, delegate);
+    memcpy(g_cp_delegate, delegate, sizeof g_cp_delegate);
+    void **slot = (void **)(g_cp_delegate + HUDNAV_CP_SESSION_STARTED_SLOT);
+    if (!*slot) return real(priv, delegate);
+    g_cp_started_orig = (cp_cb_fn)*slot;
+    *slot = (void *)cp_session_started_wrap;
+    g_cp_priv = priv;
+    aa_trace("CPFOCUS delegate registered (session-start slot wrapped)");
+    return real(priv, g_cp_delegate);
+}
+#endif
+
 /* Self-test (VM / car diagnosis only): with HUDNAV_AA_SELFTEST=1 in the environment, print where every
  * symbol the interposers need resolves to, as `object + offset`, so it can be compared with the pinned
  * firmware (the 260319 expected offsets are recorded in the selected profile under aa.sym.*;

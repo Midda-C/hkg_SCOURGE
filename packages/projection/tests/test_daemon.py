@@ -100,6 +100,11 @@ def main():
             code, s = req("POST", "/config", {"cp_enabled": False})
             check(code == 200 and s["cp_enabled"] is False and not (kit / "cp-enabled").exists(),
                   "cp off")
+            check(s.get("cp_focus") is False, f"cp_focus defaults off {s}")
+            code, s = req("POST", "/config", {"cp_focus": True})
+            check(code == 200 and s["cp_focus"] is True and (kit / "cp-focus-enable").is_file(),
+                  f"cp_focus on {code} {s}")
+            check(req("POST", "/config", {"cp_focus": "yes"})[0] == 400, "cp_focus must be a bool")
 
             # 4. invalid requests: 400 and nothing changes on disk
             before = snapshot()
@@ -167,8 +172,10 @@ def main():
                                               "aa_enabled": False, "cp_enabled": False})
             check(code == 200 and not s["hudnav_enabled"] and not s["aa_enabled"] and
                   not s["cp_enabled"], f"restore {s}")
-            check(not any((kit / f).exists() for f in ("enabled", "aa-nav-enable", "cp-enabled")),
+            check(not any((kit / f).exists() for f in ("enabled", "aa-nav-enable", "cp-enabled",
+                                                         "cp-focus-enable")),
                   "restore removed all switches")
+            check(s["cp_focus"] is False, f"restore turns cp_focus off {s}")
             check((kit / "settings.conf").exists(), "restore keeps settings.conf")
 
             # 9. symlinked switch is not followed or reported as on

@@ -24,5 +24,6 @@ sh tests/test_persist.sh
 sh tests/test_premount.sh
 sh tests/test_ld_preload.sh
 sh tests/test_aa_nav.sh
+sh tests/test_cp_focus.sh
 rm -f /tmp/hudnav-cp-hook-test.sock
 LD_PRELOAD=./out/cp_hook.so ./out/cp_hook_probe /tmp/hudnav-cp-hook-test.sock

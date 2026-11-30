@@ -17,7 +17,8 @@ micom-send, micom-send-tp, CANService, aa-session.sh, hudnav-aa-boot.sh; SHA256S
 iAP2Service-2.0.cp and cp_rg.so). The owner must also copy `hudnav-premount.sh` and
 `hudnav-premount.service` into that folder before running install-persist.sh.
 Switches: `/rw_data/hudnav/enabled` (master), `/rw_data/hudnav/aa-nav-enable` (AA overlay),
-`/rw_data/hudnav/cp-enabled` (CarPlay overlay). `/rw_data/hudnav/cp-rg-enable` is the CP library
+`/rw_data/hudnav/cp-enabled` (CarPlay overlay). `/rw_data/hudnav/cp-focus-enable` (WIP; car-tested on one AU 260319 car, 2026-11-30: boot and replug): CarPlay takes the
+screen whenever the phone connects; it lives in aa_shim.so, so it also mounts the AppProjection copy. `/rw_data/hudnav/cp-rg-enable` is the CP library
 gate created by the premount unit and removed by uninstall-persist.sh.
 
 ## Install / undo

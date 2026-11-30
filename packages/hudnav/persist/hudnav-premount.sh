@@ -20,6 +20,8 @@
 #   /rw_data/hudnav/enabled        master; absent -> stock boot
 #   /rw_data/hudnav/aa-nav-enable  AA overlay; absent -> stock AppProjection
 #   /rw_data/hudnav/cp-enabled     CarPlay overlay; absent -> stock iAP2Service
+#   /rw_data/hudnav/cp-focus-enable  CarPlay always takes the screen (WIP; car-tested once); it lives in aa_shim.so,
+#                                  so it also needs the AA overlay (AppProjection copy) mounted
 # The helper gate /rw_data/hudnav/cp-rg-enable is created here for the CP library
 # (and removed on rollback); aa-nav-enable is pre-existing and is never removed.
 #
@@ -58,6 +60,7 @@ CP_COPY="$BIN/iAP2Service-2.0.cp"
 CP_SO="$BIN/cp_rg.so"
 CP_SUMS="$BIN/SHA256SUMS.cp"
 CP_SWITCH="$KIT/cp-enabled"
+FOCUS_SWITCH="$KIT/cp-focus-enable"
 CP_GATE="$KIT/cp-rg-enable"
 CP_PIN="${HUDNAV_PIN_CP:-e663d5129177a8bd241cb875e36ec5e507d39a2c8111216acafc272bdc3fa88b}"
 
@@ -281,10 +284,13 @@ write_stamp() {
 
 want_aa=0; want_cp=0
 [ -f "$AP_SWITCH" ] && want_aa=1
+# aa_shim.so keeps its AA navigation interposers off without aa-nav-enable, so mounting the copy
+# for CarPlay focus alone changes nothing for Android Auto.
+[ -f "$FOCUS_SWITCH" ] && want_aa=1
 [ -f "$CP_SWITCH" ] && want_cp=1
 if [ "$want_aa" = 0 ] && [ "$want_cp" = 0 ]; then
     write_stamp
-    log "no aa-nav-enable and no cp-enabled: stock boot"
+    log "no aa-nav-enable, cp-focus-enable or cp-enabled: stock boot"
     exit 0
 fi
 if [ "$want_aa" = 1 ] && [ ! -f "$AP" ]; then log "REFUSE: $AP missing"; exit 0; fi

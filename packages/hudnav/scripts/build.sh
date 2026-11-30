@@ -22,6 +22,11 @@ $CC $CFLAGS -o out/aa_gate_probe tests/aa_gate_probe.c -ldl
 # AA navigation-enable interposers: fake head-unit library + probe (tests/test_aa_nav.sh)
 $CC $CFLAGS -shared -fPIC -o out/libaafake.so tests/aa_nav_fake.c
 $CC $CFLAGS -o out/aa_nav_probe tests/aa_nav_probe.c -Lout -laafake -Wl,-rpath,'$ORIGIN' 
+# CarPlay-focus interposer: fake persistence library + probe (tests/test_cp_focus.sh)
+$CC $CFLAGS -shared -fPIC -o out/libpclfake.so tests/cp_focus_fake.c
+$CC $CFLAGS -o out/cp_focus_probe tests/cp_focus_probe.c -Lout -lpclfake -Wl,-rpath,'$ORIGIN'
+$CC $CFLAGS -shared -fPIC -o out/libcpfwfake.so tests/cp_fw_fake.c
+$CC $CFLAGS -o out/cp_session_probe tests/cp_session_probe.c -Lout -lpclfake -lcpfwfake -Wl,-rpath,'$ORIGIN'
 # CarPlay iAP2 RouteGuidance interceptor model (host-only; no firmware/USB/network).
 $CC $CFLAGS -o out/test_cp tests/test_cp.c src/cp_shim.c src/rgd_tlv.c src/convert.c src/motion.c
 $CC $CFLAGS -o out/test_cp_rg_rx tests/test_cp_rg_rx.c src/cp_rg_rx.c src/rgd_tlv.c src/convert.c

@@ -63,6 +63,17 @@ AA_SYMBOL_MACROS = (
     ("aa.sym.nav_vtable", "HUDNAV_AA_SYM_NAV_VTABLE"),
 )
 
+# Optional CarPlay-focus block (aa_shim.c). All four rows found -> emitted; anything else ->
+# HUDNAV_CP_DELEGATE_SIZE 0, which compiles the session-start part of the feature out.
+CP_FOCUS_SYMBOLS = (
+    ("cp.focus.sym.set_delegate", "HUDNAV_CP_SYM_SET_DELEGATE"),
+    ("cp.focus.sym.request_ui", "HUDNAV_CP_SYM_REQUEST_UI"),
+)
+CP_FOCUS_OFFSETS = (
+    ("cp.focus.delegate_size", "HUDNAV_CP_DELEGATE_SIZE"),
+    ("cp.focus.session_started_slot", "HUDNAV_CP_SESSION_STARTED_SLOT"),
+)
+
 HEX_BYTES = re.compile(r"^[0-9a-fA-F]*$")
 
 
@@ -116,6 +127,29 @@ def _symbol(items, key, macro, errors):
                       "symbol name for %s)" % (key, name, macro))
         return None
     return name
+
+
+def _cp_focus(items):
+    """Return [(macro, value)] when every optional CarPlay-focus row is usable, else None."""
+    out = []
+    for key, macro in CP_FOCUS_SYMBOLS:
+        row = items.get(key)
+        name = row.get("dynamic_symbol") if isinstance(row, dict) else None
+        if (not isinstance(row, dict) or row.get("status") != "found" or not isinstance(name, str)
+                or not name or any(ord(c) < 0x20 or c in '"\\' for c in name)):
+            return None
+        out.append((macro, name))
+    for key, macro in CP_FOCUS_OFFSETS:
+        row = items.get(key)
+        value = row.get("value") if isinstance(row, dict) else None
+        if (not isinstance(row, dict) or row.get("status") != "found" or not isinstance(value, int)
+                or isinstance(value, bool) or value <= 0 or value % 8):
+            return None
+        out.append((macro, value))
+    size = dict(out)["HUDNAV_CP_DELEGATE_SIZE"]
+    if dict(out)["HUDNAV_CP_SESSION_STARTED_SLOT"] + 8 > size or size > 0x400:
+        return None
+    return out
 
 
 def _c_bytes(data):
@@ -207,6 +241,15 @@ def generate(profile, source_name="profile.json"):
     w("/* Exported mangled names looked up at runtime via dl_iterate_phdr/.dynsym. */")
     for _key, macro, name in syms:
         w('#define %s "%s"' % (macro, name))
+    w("")
+    focus = _cp_focus(items)
+    w("/* Optional CarPlay focus (session-start RequestUI). 0 = not available on this firmware. */")
+    if focus is None:
+        w("#define HUDNAV_CP_DELEGATE_SIZE 0")
+        w("#define HUDNAV_CP_SESSION_STARTED_SLOT 0")
+    else:
+        for macro, value in focus:
+            w(('#define %s "%s"' if isinstance(value, str) else "#define %s 0x%x") % (macro, value))
     w("")
     w("#endif /* HUDNAV_FW_PROFILE_H */")
     return "\n".join(out) + "\n", []

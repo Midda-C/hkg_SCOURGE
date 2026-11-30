@@ -96,6 +96,7 @@ Item {
     property bool masterEnabled: false
     property bool aaEnabled: true
     property bool cpEnabled: true
+    property bool cpFocus: false
     property int aaSteps: 1               // 0 precise, 1 balanced, 2 calm
     property int cpSteps: 1
     property int aaUnits: 0               // 0 follow car, 1 metric, 2 imperial
@@ -153,6 +154,7 @@ Item {
         masterEnabled = typeof d.hudnav_enabled !== "undefined" ? d.hudnav_enabled === true : false
         aaEnabled = typeof d.aa_enabled !== "undefined" ? d.aa_enabled === true : true
         cpEnabled = typeof d.cp_enabled !== "undefined" ? d.cp_enabled === true : true
+        cpFocus = d.cp_focus === true
         aaSteps = typeof d.aa_distance_steps === "string" ? stepIndex(d.aa_distance_steps) : 1
         cpSteps = typeof d.cp_distance_steps === "string" ? stepIndex(d.cp_distance_steps) : 1
         aaUnits = typeof d.aa_units === "string" ? unitIndex(d.aa_units) : 0
@@ -228,6 +230,10 @@ Item {
         patch[src === "aa" ? "aa_enabled" : "cp_enabled"] = on
         postConfig(patch)
     }
+    function setCpFocus(on) {
+        cpFocus = on
+        postConfig({"cp_focus": on})
+    }
     function setSteps(src, i) {
         if (src === "aa") aaSteps = i
         else cpSteps = i
@@ -244,7 +250,7 @@ Item {
     }
     function restoreStock() {
         postConfig({"restore_stock": true, "hudnav_enabled": false,
-                    "aa_enabled": false, "cp_enabled": false})
+                    "aa_enabled": false, "cp_enabled": false, "cp_focus": false})
     }
 
     function statusSentence() {
@@ -546,6 +552,24 @@ Item {
                         onSourceToggled: root.setSourceEnabled("cp", !root.cpEnabled)
                         onDistanceChanged: root.setSteps("cp", index)
                         onUnitsPicked: root.setUnits("cp", index)
+                    }
+
+                    // CarPlay-only, independent of HUD turns: CarPlay takes the screen when the phone
+                    // connects (aa_shim.so, switch file cp-focus-enable). WIP; car-tested on one AU 260319 car, 2026-11-30: boot and replug.
+                    ProjectionRow {
+                        width: parent.width
+                        height: 108
+                        title: "Show CarPlay when connected"
+                        subtitle: "CarPlay takes over the screen when your iPhone connects."
+                        trailingWidth: 96
+                        trailingHeight: 54
+                        rowEnabled: root.serviceOk
+                        onClicked: root.setCpFocus(!root.cpFocus)
+                        ProjectionSwitch {
+                            anchors.verticalCenter: parent.verticalCenter
+                            checked: root.cpFocus
+                            interactive: false
+                        }
                     }
                 }
             }

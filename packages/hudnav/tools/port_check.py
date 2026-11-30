@@ -505,6 +505,65 @@ def _scan(data, signature):
     return hits
 
 
+CP_FOCUS_LIB = "libCarPlayAppFramework.so"
+CP_FOCUS_SOURCE = "src/aa_shim.c (CarPlay focus interposer)"
+# symbol -> (profile key, expected st_value on 260319)
+CP_FOCUS_SYMBOLS = (
+    ("_Z30CarPlayAppFrameworkSetDelegateP26CarPlayAppFrameworkPrivatePK27CarPlayAppFrameworkDelegate",
+     "cp.focus.sym.set_delegate", 0x93DE),
+    ("_Z28CarPlayAppFrameworkRequestUIP26CarPlayAppFrameworkPrivatePKc",
+     "cp.focus.sym.request_ui", 0xC35F),
+    ("_Z20handleSessionStartedP29AirPlayReceiverSessionPrivatePv",
+     "cp.focus.sym.session_started", 0x17EF6),
+)
+# SetDelegate copies the caller's delegate into the private object:
+#   add rax,<base> ; mov rcx,rdx ; mov edx,<size> ; mov rsi,rcx ; mov rdi,rax ; call memcpy
+CP_FOCUS_COPY = re.compile(rb"\x48\x83\xc0(.)\x48\x89\xd1\xba(....)\x48\x89\xce\x48\x89\xc7\xe8", re.S)
+# handleSessionStarted calls the session-started delegate slot:
+#   mov rax,[rax+<base+slot>] ; mov rcx,[rbp-0x70] ; mov rdx,[rbp-0x68] ; mov rsi,rcx ; mov rdi,rdx ; call rax
+CP_FOCUS_CALL = re.compile(rb"\x48\x8b\x40(.)\x48\x8b\x4d\x90\x48\x8b\x55\x98\x48\x89\xce\x48\x89\xd7\xff\xd0", re.S)
+CP_FOCUS_BODY = 0x600  # bytes scanned from each function start
+
+
+def _cp_focus_items(items, elf, blob):
+    """Optional items for the CarPlay-focus interposer. Missing on another firmware = feature off."""
+    obj = elf(CP_FOCUS_LIB)
+    data = blob(CP_FOCUS_LIB)
+    found = {}
+    for symbol, key, expected in CP_FOCUS_SYMBOLS:
+        syms = [s for s in (obj.dynsym() if obj else []) if s["name"] == symbol and s["defined"]]
+        status = "found" if len(syms) == 1 else ("ambiguous" if syms else "missing")
+        value = syms[0]["value"] if len(syms) == 1 else None
+        found[key] = value
+        _item(items, key, "dynsym", status, expected, value, CP_FOCUS_SOURCE,
+              "CarPlay app framework export used by the CarPlay-focus interposer",
+              "carplay", False, reference_match=(value == expected), dynamic_symbol=symbol,
+              library=CP_FOCUS_LIB, match_count=len(syms),
+              parse_error=(obj.error if obj else "library not present"))
+
+    def body(key):
+        start = found.get(key)
+        return data[start:start + CP_FOCUS_BODY] if data is not None and start is not None else b""
+
+    copies = list(CP_FOCUS_COPY.finditer(body("cp.focus.sym.set_delegate")))
+    calls = list(CP_FOCUS_CALL.finditer(body("cp.focus.sym.session_started")))
+    base = size = slot = None
+    if len(copies) == 1:
+        base = copies[0].group(1)[0]
+        size = struct.unpack("<I", copies[0].group(2))[0]
+    if len(calls) == 1 and base is not None and calls[0].group(1)[0] >= base:
+        slot = calls[0].group(1)[0] - base
+    for key, value, expected, n, note in (
+            ("cp.focus.delegate_size", size, 0xA8, len(copies),
+             "bytes of CarPlayAppFrameworkDelegate copied by SetDelegate (memcpy size)"),
+            ("cp.focus.session_started_slot", slot, 0x20, len(calls),
+             "offset of the session-started callback in CarPlayAppFrameworkDelegate")):
+        status = "found" if value is not None else ("ambiguous" if n > 1 else "missing")
+        _item(items, key, "offset", status, expected, value, CP_FOCUS_SOURCE, note,
+              "carplay", False, reference_match=(value == expected), match_count=n,
+              library=CP_FOCUS_LIB)
+
+
 def analyze(root, firmware_id=None):
     files = FirmwareFiles(root)
     items = {}
@@ -605,6 +664,9 @@ def analyze(root, firmware_id=None):
               reference_match=(status == "found" and value == expected),
               dynamic_symbol=symbol, library=library, match_count=len(syms),
               parse_error=(obj.error if obj else "library not present"))
+
+    # --- CarPlay focus (optional, aa_shim.c "always take focus") ------------
+    _cp_focus_items(items, elf, blob)
 
     # --- device strings -----------------------------------------------------
     for needle, filename, expected, unique, source, side, required in STRINGS:

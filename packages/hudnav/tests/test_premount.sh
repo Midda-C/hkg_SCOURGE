@@ -126,7 +126,7 @@ ck '[ "$(cat "$R/rc")" = 0 ] && [ ! -s "$R/calls.log" ]' "no enabled -> no mount
 ck 'grep -q "not enabled" "$R/rw_data/hudnav/premount.log"' "no enabled -> logged stock boot"
 
 R=$W/r2; mk "$R"; rm "$R/rw_data/hudnav/aa-nav-enable" "$R/rw_data/hudnav/cp-enabled"; run "$R"
-ck '[ ! -s "$R/calls.log" ] && grep -q "no aa-nav-enable and no cp-enabled" "$R/rw_data/hudnav/premount.log"' "no overlay switches -> no mounts"
+ck '[ ! -s "$R/calls.log" ] && grep -q "no aa-nav-enable, cp-focus-enable or cp-enabled" "$R/rw_data/hudnav/premount.log"' "no overlay switches -> no mounts"
 
 R=$W/r3; mk "$R"; echo /rw_data/hudnav/bin/aa_shim.so > "$R/etc/ld.so.preload"; run "$R"
 ck '[ ! -s "$R/calls.log" ] && grep -q "REFUSE: .*ld.so.preload exists" "$R/rw_data/hudnav/premount.log"' "preload present -> refuse, no mounts"
@@ -155,6 +155,8 @@ ck 'grep -q "no service restarted" "$R/rw_data/hudnav/premount.log"' "happy path
 R=$W/s1; mk "$R"; rm "$R/rw_data/hudnav/aa-nav-enable"; run "$R"
 ck '[ "$(grep -c "^mount --bind " "$R/calls.log")" = 1 ] && grep -q "iAP2Service-2.0.cp" "$R/calls.log"' "aa-nav-enable off -> only CarPlay mounted"
 ck 'grep -q "^stock AppProjection$" "$R/app/bin/AppProjection"' "aa-nav-enable off -> stock AppProjection untouched"
+R=$W/s1f; mk "$R"; rm "$R/rw_data/hudnav/aa-nav-enable"; : > "$R/rw_data/hudnav/cp-focus-enable"; run "$R"
+ck '[ "$(grep -c "^mount --bind " "$R/calls.log")" = 2 ] && grep -q "AppProjection.aa" "$R/calls.log"' "cp-focus-enable alone -> AppProjection copy mounted (shim carries CarPlay focus)"
 R=$W/s2; mk "$R"; rm "$R/rw_data/hudnav/cp-enabled"; run "$R"
 ck '[ "$(grep -c "^mount --bind " "$R/calls.log")" = 1 ] && grep -q "AppProjection.aa" "$R/calls.log"' "cp-enabled off -> only AA mounted"
 ck '[ ! -e "$R/rw_data/hudnav/cp-rg-enable" ]' "cp-enabled off -> no CP library gate"

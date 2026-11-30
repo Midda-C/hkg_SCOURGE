@@ -9,7 +9,7 @@
     "region": "AUS",
     "version": "260319"
   },
-  "generated_utc": "2026-11-27T23:16:11Z",
+  "generated_utc": "2026-11-30T09:28:31Z",
   "input": "work/stock-plain.tar.gz",
   "items": {
     "aa.build_tag": {
@@ -168,6 +168,77 @@
       "st_value": 0,
       "status": "found",
       "value": "present"
+    },
+    "cp.focus.delegate_size": {
+      "category": "offset",
+      "expected": 168,
+      "library": "libCarPlayAppFramework.so",
+      "match_count": 1,
+      "note": "bytes of CarPlayAppFrameworkDelegate copied by SetDelegate (memcpy size)",
+      "reference_match": true,
+      "required": false,
+      "side": "carplay",
+      "source": "src/aa_shim.c (CarPlay focus interposer)",
+      "status": "found",
+      "value": 168
+    },
+    "cp.focus.session_started_slot": {
+      "category": "offset",
+      "expected": 32,
+      "library": "libCarPlayAppFramework.so",
+      "match_count": 1,
+      "note": "offset of the session-started callback in CarPlayAppFrameworkDelegate",
+      "reference_match": true,
+      "required": false,
+      "side": "carplay",
+      "source": "src/aa_shim.c (CarPlay focus interposer)",
+      "status": "found",
+      "value": 32
+    },
+    "cp.focus.sym.request_ui": {
+      "category": "dynsym",
+      "dynamic_symbol": "_Z28CarPlayAppFrameworkRequestUIP26CarPlayAppFrameworkPrivatePKc",
+      "expected": 50015,
+      "library": "libCarPlayAppFramework.so",
+      "match_count": 1,
+      "note": "CarPlay app framework export used by the CarPlay-focus interposer",
+      "parse_error": null,
+      "reference_match": true,
+      "required": false,
+      "side": "carplay",
+      "source": "src/aa_shim.c (CarPlay focus interposer)",
+      "status": "found",
+      "value": 50015
+    },
+    "cp.focus.sym.session_started": {
+      "category": "dynsym",
+      "dynamic_symbol": "_Z20handleSessionStartedP29AirPlayReceiverSessionPrivatePv",
+      "expected": 98038,
+      "library": "libCarPlayAppFramework.so",
+      "match_count": 1,
+      "note": "CarPlay app framework export used by the CarPlay-focus interposer",
+      "parse_error": null,
+      "reference_match": true,
+      "required": false,
+      "side": "carplay",
+      "source": "src/aa_shim.c (CarPlay focus interposer)",
+      "status": "found",
+      "value": 98038
+    },
+    "cp.focus.sym.set_delegate": {
+      "category": "dynsym",
+      "dynamic_symbol": "_Z30CarPlayAppFrameworkSetDelegateP26CarPlayAppFrameworkPrivatePK27CarPlayAppFrameworkDelegate",
+      "expected": 37854,
+      "library": "libCarPlayAppFramework.so",
+      "match_count": 1,
+      "note": "CarPlay app framework export used by the CarPlay-focus interposer",
+      "parse_error": null,
+      "reference_match": true,
+      "required": false,
+      "side": "carplay",
+      "source": "src/aa_shim.c (CarPlay focus interposer)",
+      "status": "found",
+      "value": 37854
     },
     "cp.got._ZdaPv": {
       "category": "dynsym",
@@ -547,9 +618,9 @@
     "ambiguous": 0,
     "different": 0,
     "expected": 1,
-    "found": 37,
+    "found": 42,
     "missing": 0,
-    "total": 38
+    "total": 43
   },
   "tool_version": "1.0.0",
   "verdict": {
