@@ -40,3 +40,16 @@ carplay_iAP2.service (4.5 s) and ApplicationLauncher.service (4.5 s); both shims
 process; iPhone and Android phone left plugged in through a reboot connected without a replug. The
 old restart path also caused an intermittent "CarPlay never connects" (AppProjection kept a dead
 iAP2 socket, ENOTSOCK in iAp2AppCarplayOnOff); premount removes that race.
+
+Boot cost: premount is on the HMI critical path, and hashing the kit plus both stock targets took
+~2 s from a cold eMMC. After one full verification it now writes `premount.stamp` (size, mtime,
+ctime, inode and device of every file listed in SHA256SUMS / SHA256SUMS.cp, both SHA256SUMS files
+and both stock targets, plus the pins). An identical stamp on a later boot skips the sha256 work;
+anything else (no stamp, any stat-visible change, no `stat`) runs the full check. Like the full
+check, the stamp does not cover the premount script and unit themselves. A kit content change that
+keeps every stat field identical is only caught by the late re-hash below; the two stock targets
+are not re-hashed later, so on fast boots they rely on the stat stamp alone. `hudnav-aa-boot.sh` re-hashes the kit after the UI is up and deletes
+the stamp on a mismatch, so the next boot runs the full check and refuses. install/uninstall remove
+the stamp. The script also starts as few processes as possible (one `stat` per listing, one `chsmack` read per
+overlay, log written once at exit or on SIGTERM/SIGINT). Car-measured on AU 260319 (2026-11-29): premount 2.49 s -> 1.45 s,
+ApplicationLauncher start 3.52 s -> 2.94 s, AppHomeScreen 9.39 s -> 7.98 s (single boots each).

@@ -92,6 +92,14 @@ R="$W/b2"; mkkit "$R"; : > "$R/rw_data/hudnav/enabled"; echo x > "$R/etc/ld.so.p
 ck '[ ! -f "$R/fake/calls" ] && grep -q "REFUSE: /etc/ld.so.preload" "$R/rw_data/hudnav/boot.log"' "boot: preload present -> refuse"
 R="$W/b3"; mkkit "$R"; : > "$R/rw_data/hudnav/enabled"; echo tampered >> "$R/rw_data/hudnav/bin/aa_shim.so"; boot "$R"
 ck '[ ! -f "$R/fake/calls" ] && grep -q "hash check failed" "$R/rw_data/hudnav/boot.log"' "boot: tampered kit -> refuse"
+R="$W/b3s"; mkkit "$R"; : > "$R/rw_data/hudnav/enabled"; echo v1 > "$R/rw_data/hudnav/premount.stamp"
+echo tampered >> "$R/rw_data/hudnav/bin/aa_shim.so"; boot "$R"
+ck '[ ! -e "$R/rw_data/hudnav/premount.stamp" ] && grep -q "stamp dropped" "$R/rw_data/hudnav/boot.log"' "boot: late AA kit mismatch drops the premount stat stamp"
+R="$W/b3c"; mkkit "$R"; : > "$R/rw_data/hudnav/enabled"; echo v1 > "$R/rw_data/hudnav/premount.stamp"
+echo tampered >> "$R/rw_data/hudnav/bin/cp_rg.so"; boot "$R"
+ck '[ ! -e "$R/rw_data/hudnav/premount.stamp" ] && grep -q "CarPlay kit hash check FAILED" "$R/rw_data/hudnav/boot.log" && grep -q "boot: enabled, AA kit verified, CarPlay kit FAILED" "$R/rw_data/hudnav/boot.log" && grep -q "^hudnav-run start tx --yes$" "$R/fake/calls"' "boot: late CP kit mismatch drops the stamp, AA path continues"
+R="$W/b3k"; mkkit "$R"; : > "$R/rw_data/hudnav/enabled"; echo v1 > "$R/rw_data/hudnav/premount.stamp"; boot "$R"
+ck '[ -f "$R/rw_data/hudnav/premount.stamp" ] && grep -q "boot: enabled, AA kit verified, CarPlay kit verified" "$R/rw_data/hudnav/boot.log"' "boot: good kit keeps the premount stat stamp, status line names both kits"
 R="$W/b4"; mkkit "$R"; : > "$R/rw_data/hudnav/enabled"; rm "$R/rw_data/hudnav/bin/micom-send"; boot "$R"
 ck '[ ! -f "$R/fake/calls" ] && grep -q "missing" "$R/rw_data/hudnav/boot.log"' "boot: missing helper -> refuse"
 R="$W/b5"; mkkit "$R"; : > "$R/rw_data/hudnav/enabled"; rm "$R/fake/pid_AppProjection"; boot "$R"
@@ -125,8 +133,9 @@ snapshot() { (cd "$1" && find . -path ./fake -prune -o -type f -print | sort | x
 UNITS="hudnav-storeguard.service hudnav-bootguard.service hudnav-bootok.service hudnav-premount.service hudnav-aa.service"
 R="$W/i1"; mkkit "$R"; snapshot "$R" "$W/i1.before"; inst "$R" ""; snapshot "$R" "$W/i1.after"
 ck '[ "$(cat "$R/fake/inst.rc")" = 0 ] && cmp -s "$W/i1.before" "$W/i1.after" && grep -q "REPORT ONLY" "$R/fake/inst.out"' "install: report-only changes nothing"
-inst "$R" --yes
+echo stale > "$R/rw_data/hudnav/premount.stamp"; inst "$R" --yes
 ck '[ "$(cat "$R/fake/inst.rc")" = 0 ] && grep -q INSTALLED "$R/fake/inst.out"' "install --yes succeeds"
+ck '[ ! -e "$R/rw_data/hudnav/premount.stamp" ]' "install: stale premount stamp removed (first boot does the full check)"
 ok=1; for u in $UNITS; do [ -f "$R/etc/systemd/system/$u" ] && [ -L "$R/etc/systemd/system/multi-user.target.wants/$u" ] || ok=0; done
 ck '[ $ok = 1 ]' "install: 5 units + links (includes hudnav-premount.service)"
 ck '[ -f "$R/rw_data/hudnav/enabled" ] && [ -f "$R/rw_data/hudnav/aa-nav-enable" ]' "install: switches on"
@@ -139,8 +148,9 @@ unin "$R" --yes
 left=0; for u in $UNITS; do [ -e "$R/etc/systemd/system/$u" ] || [ -L "$R/etc/systemd/system/multi-user.target.wants/$u" ] && left=1; done
 ck '[ $left = 0 ] && [ "$(cat "$R/fake/unin.rc")" = 0 ]' "uninstall --yes: units + links removed"
 ck '[ ! -f "$R/rw_data/hudnav/enabled" ] && [ ! -f "$R/rw_data/hudnav-bootguard/armed" ] && [ ! -f "$R/rw_data/hudnav-storeguard/armed" ]' "uninstall: switches off, guards disarmed"
-R="$W/i4"; mkkit "$R"; : > "$R/rw_data/hudnav/cp-rg-enable"; unin "$R" --yes
+R="$W/i4"; mkkit "$R"; : > "$R/rw_data/hudnav/cp-rg-enable"; echo v1 > "$R/rw_data/hudnav/premount.stamp"; unin "$R" --yes
 ck '[ ! -f "$R/rw_data/hudnav/cp-rg-enable" ]' "uninstall: premount CP library gate removed"
+ck '[ ! -e "$R/rw_data/hudnav/premount.stamp" ]' "uninstall: premount stat stamp removed"
 ck '[ -f "$R/rw_data/hudnav/bin/AppProjection.aa" ]' "uninstall: kit kept"
 R="$W/i2"; mkkit "$R"; printf 'XXX' > "$R/Data/mnt-wt/shared/public/resource-table-cfg.itz"; inst "$R" --yes
 ck '[ "$(cat "$R/fake/inst.rc")" = 1 ] && [ ! -f "$R/rw_data/hudnav/enabled" ] && [ ! -f "$R/etc/systemd/system/hudnav-aa.service" ]' "install refuses on an unhealthy settings store"

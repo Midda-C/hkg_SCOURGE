@@ -9,12 +9,15 @@
 # services exec the patched copies on their first start. This script never restarts a
 # service at boot (a phone plugged in before boot would be lost by a restart).
 # Nothing here writes to / ; the bind mounts vanish at every reboot and are re-made by
-# the premount unit. aa-session.sh / cp-session.sh keep their manual start/stop behaviour.
+# the premount unit. The legacy aa-session.sh / cp-session.sh keep their manual start/stop
+# behaviour only for interactive use (LEGACY 2026-11-28: not used at boot).
 #
 # It does NOTHING (exit 0, car boots stock) unless ALL of:
 #   /rw_data/hudnav/enabled exists (master switch; delete it to disable without SSH tooling)
 #   /etc/ld.so.preload is absent
 #   the kit verifies against /rw_data/hudnav/bin/SHA256SUMS and the helpers are present
+#   (SHA256SUMS.cp is also checked when present; a CarPlay mismatch is logged and drops the
+#   premount stamp so the next boot refuses, but does not stop the Android Auto path here)
 #   AppProjection appears within the wait window (i.e. this is a UI boot)
 # The boot guard (hudnav-bootguard) and the USB recovery stick both disable it by renaming
 # /rw_data/hudnav, which makes this script exit early on the next boot.
@@ -75,8 +78,21 @@ esac
 for f in aa-session.sh hudnav-run.sh hudnavd micom-send micom-send-tp CANService AppProjection.aa aa_shim.so SHA256SUMS; do
     [ -f "$BIN/$f" ] || { log "REFUSE: missing $BIN/$f"; exit 0; }
 done
-chk=$( (cd "$BIN" && sha256sum -c SHA256SUMS 2>&1) ) || { log "REFUSE: kit hash check failed: $chk"; exit 0; }
-log "boot: enabled, kit verified"
+# Full kit hash, off the HMI critical path. hudnav-premount may have skipped it at
+# boot on an unchanged stat stamp; on ANY mismatch drop that stamp so the next boot
+# runs premount's full check (which then refuses and boots stock). The running
+# overlay is not touched here (no restart/unmount while the UI is up).
+STAMP="$KIT/premount.stamp"
+chk=$( (cd "$BIN" && sha256sum -c SHA256SUMS 2>&1) ) || {
+    rm -f "$STAMP"; log "REFUSE: kit hash check failed (premount stamp dropped): $chk"; exit 0; }
+cp_state="no CarPlay kit"
+if [ -f "$BIN/SHA256SUMS.cp" ]; then
+    cp_state="CarPlay kit verified"
+    chk=$( (cd "$BIN" && sha256sum -c SHA256SUMS.cp 2>&1) ) || {
+        cp_state="CarPlay kit FAILED"
+        rm -f "$STAMP"; log "CarPlay kit hash check FAILED (premount stamp dropped; next boot refuses): $chk"; }
+fi
+log "boot: enabled, AA kit verified, $cp_state"
 
 # 1. hudnavd first, so it sees the AppManager ownership signal when Android Auto connects.
 if waitfor "session bus file" have_session; then

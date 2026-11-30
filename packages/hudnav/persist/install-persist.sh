@@ -73,5 +73,6 @@ echo "units installed: $UNITS"
 # ---- 4. switches ----
 chmod 755 "$BIN/hudnav-aa-boot.sh" "$BIN/hudnav-premount.sh" "$BIN/aa-session.sh" "$BIN/hudnav-run.sh" "$BIN/hudnavd" \
           "$BIN/micom-send" "$BIN/micom-send-tp" "$BIN/CANService" "$BIN/AppProjection.aa"
+rm -f "$KIT/premount.stamp"   # first boot after (re)install runs the full premount check
 : > "$KIT/aa-nav-enable"; : > "$KIT/enabled"; sync
 echo "INSTALLED. Reboot (car off/on) for the first persistent boot; check $KIT/boot.log and $BG/log afterwards."
